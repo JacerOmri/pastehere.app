@@ -1,0 +1,10 @@
+# Used by compose.yml. Caddy obtains and renews the HTTPS certificate for
+# DOMAIN on its own; ports 80 and 443 must be reachable from the internet.
+{$DOMAIN} {
+	encode zstd gzip
+
+	reverse_proxy app:3000 {
+		# Overwrite whatever the client sent: lib/rate-limit.ts trusts this.
+		header_up X-Real-IP {remote_host}
+	}
+}
