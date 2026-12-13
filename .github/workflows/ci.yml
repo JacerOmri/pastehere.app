@@ -5,11 +5,18 @@ on:
   # Called by image.yml so nothing is published without passing.
   workflow_call:
 
+# A newer push to the same pull request replaces the run in progress.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
 jobs:
   test:
+    name: Typecheck and unit tests
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
     steps:
       - uses: actions/checkout@v7
 
@@ -20,3 +27,37 @@ jobs:
       - run: bun run typecheck
 
       - run: bun test
+
+  e2e:
+    name: Image build and end-to-end
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2
+
+      # The suites import postgres and the S3 client from node_modules.
+      - run: bun install --frozen-lockfile
+
+      # Builds the production image and runs scripts/e2e against it, next to a
+      # throwaway Postgres and Garage.
+      - run: scripts/e2e/run.sh
+
+  compose:
+    name: Self-hosting stack
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Every combination of compose files resolves
+        run: |
+          selfhost/configure.sh ci.pastehere.test
+          docker compose config -q
+          docker compose -f compose.yml -f compose.behind-proxy.yml config -q
+          export S3_ENDPOINT=https://s3.example.com S3_BUCKET=x
+          docker compose -f compose.yml -f compose.external-s3.yml config -q
+          docker compose -f compose.yml -f compose.behind-proxy.yml -f compose.external-s3.yml config -q
+
+      # Starts compose.yml as a self-hoster would, from an image built here,
+      # and sends a file through Caddy into the bundled Garage and back.
+      - run: scripts/e2e/compose-smoke.sh

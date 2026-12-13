@@ -3,7 +3,12 @@
 .next
 node_modules
 .env*
-!.env.example
 .claude
 *.tsbuildinfo
 docs
+*.md
+compose*.yml
+Caddyfile
+scripts
+selfhost
+**/*.test.ts
